@@ -98,8 +98,8 @@ namespace TopWorkspace.Data
 
                 ColorConsole.Write(ConsoleColor.Cyan, "=== TOP Workspace ===");
                 ShowSessionInfo(session);
-                Console.WriteLine("1. Мой профиль");
-                Console.WriteLine("2. Изменить профиль");
+                Console.WriteLine("1. Мой профиль (форма)");
+                Console.WriteLine("2. Изменить профиль (форма)");
                 Console.WriteLine("3. Сменить пароль");
                 Console.WriteLine("4. Загрузить фото");
                 Console.WriteLine("5. Показать команды");
@@ -316,76 +316,18 @@ namespace TopWorkspace.Data
             ColorConsole.WriteLine(ConsoleColor.Green, $"Пользователь «{user.Login}» зарегистрирован (ID {user.UserId}).");
         }
 
-        // Профиль текущего пользователя: данные, роли, команды и наличие фото
+        // Профиль текущего пользователя: выводим форму с данными из базы
         private static async Task ShowProfileAsync(UserService service, UserSession session)
         {
-            int userId = session.UserId!.Value;
-            User? user = await service.GetUserAsync(userId)
-                ?? throw new ServiceException("Пользователь не найден.");
-            UserPhoto? photo = await service.GetPhotoAsync(userId);
-
-            string roles = string.Join(", ", user.UserRoles.Select(ur => ur.Role?.Name ?? string.Empty));
-            string teams = string.Join(", ", user.TeamMembers.Select(tm => tm.Team?.Name ?? string.Empty));
-            string status = user.Status == AccountStatus.Active ? "активна" : "заблокирована";
-            string photoInfo = photo == null ? "нет" : $"{photo.ContentType}, {photo.Data.Length} байт";
-
-            Console.WriteLine();
-            ColorConsole.Write(ConsoleColor.Cyan, "Мой профиль:");
-            Console.WriteLine($"ID: {user.UserId}");
-            Console.WriteLine($"Логин: {user.Login}");
-            Console.WriteLine($"ФИО: {user.FullName}");
-            Console.WriteLine($"Статус: {status}");
-            Console.WriteLine($"Email: {user.Email}");
-            Console.WriteLine($"Телефон: {user.Phone ?? "—"}");
-            Console.WriteLine($"Подразделение: {user.Department?.Name ?? "—"}");
-            Console.WriteLine($"Должность: {user.Position?.Name ?? "—"}");
-            Console.WriteLine($"Роли: {roles}");
-            Console.WriteLine($"Команды: {(teams.Length == 0 ? "—" : teams)}");
-            Console.WriteLine($"Фото: {photoInfo}");
+            ProfileForm form = ProfileForm.CreateEmpty();
+            await form.ShowAsync(service, session.UserId!.Value);
         }
 
-        // Редактирование своего профиля: пустой ввод оставляет текущее значение, «-» очищает поле
+        // Редактирование своего профиля через форму: Enter оставляет значение, «-» очищает поле
         private static async Task UpdateProfileAsync(AppDbContext context, UserService service, UserSession session)
         {
-            User user = await service.GetUserAsync(session.UserId!.Value)
-                ?? throw new ServiceException("Пользователь не найден.");
-
-            List<Department> departments = await context.Departments.AsNoTracking().OrderBy(d => d.DepartmentId).ToListAsync();
-            List<Position> positions = await context.Positions.AsNoTracking().OrderBy(p => p.PositionId).ToListAsync();
-            Console.WriteLine($"Подразделения: {string.Join(", ", departments.Select(d => $"{d.DepartmentId} — {d.Name}"))}");
-            Console.WriteLine($"Должности: {string.Join(", ", positions.Select(p => $"{p.PositionId} — {p.Name}"))}");
-
-            string fullNameInput = ReadString($"ФИО [{user.FullName}]: ").Trim();
-            string fullName = fullNameInput.Length == 0 ? user.FullName : fullNameInput;
-
-            string emailInput = ReadString($"Email [{user.Email}]: ").Trim();
-            string email = emailInput.Length == 0 ? user.Email : emailInput;
-
-            string phoneInput = ReadString($"Телефон [{user.Phone ?? "нет"}] (Enter — оставить, «-» — убрать): ").Trim();
-            string? phone;
-            if (phoneInput.Length == 0)
-            {
-                phone = user.Phone;
-            }
-            else if (phoneInput == "-")
-            {
-                phone = null;
-            }
-            else
-            {
-                phone = phoneInput;
-            }
-
-            int? departmentId = ReadProfileInt(
-                $"ID подразделения [{user.DepartmentId?.ToString() ?? "нет"}] (Enter — оставить, «-» — убрать): ",
-                user.DepartmentId);
-            int? positionId = ReadProfileInt(
-                $"ID должности [{user.PositionId?.ToString() ?? "нет"}] (Enter — оставить, «-» — убрать): ",
-                user.PositionId);
-
-            await service.UpdateProfileAsync(user.UserId, fullName, email, phone, departmentId, positionId);
-            await session.RefreshAsync();
-            ColorConsole.WriteLine(ConsoleColor.Green, "Профиль обновлён.");
+            ProfileForm form = ProfileForm.CreateEmpty();
+            await form.OpenAsync(context, service, session);
         }
 
         // Смена собственного пароля с проверкой текущего пароля
@@ -564,26 +506,5 @@ namespace TopWorkspace.Data
             }
         }
 
-        // Чтение ID для профиля: Enter оставляет старое значение, «-» очищает поле
-        private static int? ReadProfileInt(string prompt, int? currentValue)
-        {
-            while (true)
-            {
-                string value = ReadString(prompt).Trim();
-                if (value.Length == 0)
-                {
-                    return currentValue;
-                }
-                if (value == "-")
-                {
-                    return null;
-                }
-                if (int.TryParse(value, out int result))
-                {
-                    return result;
-                }
-                ColorConsole.WriteLine(ConsoleColor.Yellow, "Введите ID, «-» для очистки или оставьте строку пустой.");
-            }
-        }
     }
 }

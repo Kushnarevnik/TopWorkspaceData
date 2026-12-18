@@ -28,6 +28,9 @@ namespace TopWorkspace.Data
         public DbSet<UserPhoto> UserPhotos => Set<UserPhoto>();
         public DbSet<Team> Teams => Set<Team>();
         public DbSet<TeamMember> TeamMembers => Set<TeamMember>();
+        public DbSet<Permission> Permissions => Set<Permission>();
+        public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
+        public DbSet<SecurityAuditLog> SecurityAuditLogs => Set<SecurityAuditLog>();
 
         // Подключение к файлу SQLite
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
@@ -149,6 +152,46 @@ namespace TopWorkspace.Data
                 e.HasOne(x => x.User).WithMany(u => u.TeamMembers)
                     .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
                 e.HasIndex(x => x.UserId);
+            });
+
+            // Справочник прав доступа с уникальным кодом права
+            modelBuilder.Entity<Permission>(e =>
+            {
+                e.ToTable("Permissions");
+                e.HasKey(x => x.PermissionId);
+                e.Property(x => x.Code).HasMaxLength(100).IsRequired();
+                e.Property(x => x.Description).HasMaxLength(255).IsRequired();
+                e.HasIndex(x => x.Code).IsUnique();
+            });
+
+            // Связь ролей и прав (многие ко многим)
+            modelBuilder.Entity<RolePermission>(e =>
+            {
+                e.ToTable("RolePermissions");
+                e.HasKey(x => new { x.RoleId, x.PermissionId });
+                e.HasOne(x => x.Role).WithMany(r => r.RolePermissions)
+                    .HasForeignKey(x => x.RoleId).OnDelete(DeleteBehavior.Cascade);
+                e.HasOne(x => x.Permission).WithMany(p => p.RolePermissions)
+                    .HasForeignKey(x => x.PermissionId).OnDelete(DeleteBehavior.Cascade);
+                e.HasIndex(x => x.PermissionId);
+            });
+
+            // Журнал критических действий администраторов
+            modelBuilder.Entity<SecurityAuditLog>(e =>
+            {
+                e.ToTable("SecurityAuditLogs");
+                e.HasKey(x => x.LogId);
+                e.Property(x => x.Action).HasMaxLength(100).IsRequired();
+                e.Property(x => x.Details).HasMaxLength(1000);
+                e.Property(x => x.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                e.HasOne(x => x.ActorUser).WithMany()
+                    .HasForeignKey(x => x.ActorUserId).OnDelete(DeleteBehavior.SetNull);
+                e.HasOne(x => x.TargetUser).WithMany()
+                    .HasForeignKey(x => x.TargetUserId).OnDelete(DeleteBehavior.SetNull);
+                e.HasIndex(x => x.ActorUserId);
+                e.HasIndex(x => x.TargetUserId);
+                e.HasIndex(x => x.CreatedAt);
             });
         }
     }

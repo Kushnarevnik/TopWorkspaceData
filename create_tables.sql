@@ -5,6 +5,13 @@ CREATE TABLE "Departments" (
 );
 
 
+CREATE TABLE "Permissions" (
+    "PermissionId" INTEGER NOT NULL CONSTRAINT "PK_Permissions" PRIMARY KEY AUTOINCREMENT,
+    "Code" TEXT NOT NULL,
+    "Description" TEXT NOT NULL
+);
+
+
 CREATE TABLE "Positions" (
     "PositionId" INTEGER NOT NULL CONSTRAINT "PK_Positions" PRIMARY KEY AUTOINCREMENT,
     "Name" TEXT NOT NULL
@@ -46,6 +53,27 @@ CREATE TABLE "Users" (
 );
 
 
+CREATE TABLE "RolePermissions" (
+    "RoleId" INTEGER NOT NULL,
+    "PermissionId" INTEGER NOT NULL,
+    CONSTRAINT "PK_RolePermissions" PRIMARY KEY ("RoleId", "PermissionId"),
+    CONSTRAINT "FK_RolePermissions_Permissions_PermissionId" FOREIGN KEY ("PermissionId") REFERENCES "Permissions" ("PermissionId") ON DELETE CASCADE,
+    CONSTRAINT "FK_RolePermissions_Roles_RoleId" FOREIGN KEY ("RoleId") REFERENCES "Roles" ("RoleId") ON DELETE CASCADE
+);
+
+
+CREATE TABLE "SecurityAuditLogs" (
+    "LogId" INTEGER NOT NULL CONSTRAINT "PK_SecurityAuditLogs" PRIMARY KEY AUTOINCREMENT,
+    "ActorUserId" INTEGER NULL,
+    "TargetUserId" INTEGER NULL,
+    "Action" TEXT NOT NULL,
+    "Details" TEXT NULL,
+    "CreatedAt" TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+    CONSTRAINT "FK_SecurityAuditLogs_Users_ActorUserId" FOREIGN KEY ("ActorUserId") REFERENCES "Users" ("UserId") ON DELETE SET NULL,
+    CONSTRAINT "FK_SecurityAuditLogs_Users_TargetUserId" FOREIGN KEY ("TargetUserId") REFERENCES "Users" ("UserId") ON DELETE SET NULL
+);
+
+
 CREATE TABLE "TeamMembers" (
     "TeamId" INTEGER NOT NULL,
     "UserId" INTEGER NOT NULL,
@@ -79,10 +107,25 @@ CREATE TABLE "UserRoles" (
 CREATE UNIQUE INDEX "IX_Departments_Name" ON "Departments" ("Name");
 
 
+CREATE UNIQUE INDEX "IX_Permissions_Code" ON "Permissions" ("Code");
+
+
 CREATE UNIQUE INDEX "IX_Positions_Name" ON "Positions" ("Name");
 
 
+CREATE INDEX "IX_RolePermissions_PermissionId" ON "RolePermissions" ("PermissionId");
+
+
 CREATE UNIQUE INDEX "IX_Roles_Name" ON "Roles" ("Name");
+
+
+CREATE INDEX "IX_SecurityAuditLogs_ActorUserId" ON "SecurityAuditLogs" ("ActorUserId");
+
+
+CREATE INDEX "IX_SecurityAuditLogs_CreatedAt" ON "SecurityAuditLogs" ("CreatedAt");
+
+
+CREATE INDEX "IX_SecurityAuditLogs_TargetUserId" ON "SecurityAuditLogs" ("TargetUserId");
 
 
 CREATE INDEX "IX_TeamMembers_UserId" ON "TeamMembers" ("UserId");

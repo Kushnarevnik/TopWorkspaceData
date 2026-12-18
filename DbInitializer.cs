@@ -54,8 +54,73 @@ namespace TopWorkspace.Data
                     });
             }
 
+            // Справочник прав доступа создаём один раз
+            if (!await context.Permissions.AnyAsync())
+            {
+                context.Permissions.AddRange(
+                    new Permission[]
+                    {
+                        new Permission { Code = "Users.Read", Description = "Просмотр списка всех пользователей" },
+                        new Permission { Code = "Users.ReadSelf", Description = "Просмотр собственного профиля" },
+                        new Permission { Code = "Users.Create", Description = "Регистрация пользователей с любыми ролями" },
+                        new Permission { Code = "Users.Block", Description = "Блокировка и разблокировка пользователей" },
+                        new Permission { Code = "Roles.Assign", Description = "Назначение и отзыв ролей" },
+                        new Permission { Code = "Passwords.Reset", Description = "Сброс паролей пользователей" },
+                        new Permission { Code = "Teams.Manage", Description = "Управление составом команд" },
+                        new Permission { Code = "Tasks.Manage", Description = "Создание и редактирование задач" },
+                        new Permission { Code = "Tasks.Assign", Description = "Назначение исполнителей задач" },
+                        new Permission { Code = "Tasks.ViewAssigned", Description = "Просмотр назначенных задач" },
+                        new Permission { Code = "Tasks.UpdateStatus", Description = "Изменение статуса своих задач" }
+                    });
+            }
+
             // Сохраняем справочники, чтобы EF присвоил им ID
             await context.SaveChangesAsync();
+
+            // Распределяем права между ролями (многие ко многим)
+            if (!await context.RolePermissions.AnyAsync())
+            {
+                Dictionary<string, string[]> rolePermissions = new()
+                {
+                    ["Администратор"] = new[]
+                    {
+                        "Users.Read", "Users.ReadSelf", "Users.Create", "Users.Block",
+                        "Roles.Assign", "Passwords.Reset", "Teams.Manage", "Tasks.Manage", "Tasks.Assign"
+                    },
+                    ["Руководитель"] = new[]
+                    {
+                        "Users.Read", "Users.ReadSelf", "Teams.Manage", "Tasks.Manage", "Tasks.Assign"
+                    },
+                    ["Сотрудник"] = new[]
+                    {
+                        "Users.ReadSelf", "Tasks.ViewAssigned", "Tasks.UpdateStatus"
+                    }
+                };
+
+                foreach (KeyValuePair<string, string[]> pair in rolePermissions)
+                {
+                    Role? role = await context.Roles.FirstOrDefaultAsync(r => r.Name == pair.Key);
+                    if (role == null)
+                    {
+                        continue;
+                    }
+
+                    foreach (string code in pair.Value)
+                    {
+                        Permission? permission = await context.Permissions.FirstOrDefaultAsync(p => p.Code == code);
+                        if (permission != null)
+                        {
+                            context.RolePermissions.Add(new RolePermission
+                            {
+                                RoleId = role.RoleId,
+                                PermissionId = permission.PermissionId
+                            });
+                        }
+                    }
+                }
+
+                await context.SaveChangesAsync();
+            }
 
             // Тестовых пользователей создаём один раз
             if (await context.Users.AnyAsync())

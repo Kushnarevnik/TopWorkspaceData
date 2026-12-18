@@ -15,6 +15,43 @@ namespace TopWorkspace.Data
         public string? Description { get; set; }
 
         public ICollection<UserRole> UserRoles { get; set; } = new List<UserRole>();
+        public ICollection<RolePermission> RolePermissions { get; set; } = new List<RolePermission>();
+    }
+
+    // Право доступа (таблица Permissions)
+    public class Permission
+    {
+        public int PermissionId { get; set; }
+        public string Code { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+
+        public ICollection<RolePermission> RolePermissions { get; set; } = new List<RolePermission>();
+    }
+
+    // Связь «роль — право» (таблица RolePermissions, многие ко многим)
+    public class RolePermission
+    {
+        public int RoleId { get; set; }
+        public Role? Role { get; set; }
+
+        public int PermissionId { get; set; }
+        public Permission? Permission { get; set; }
+    }
+
+    // Журнал критических действий администраторов (таблица SecurityAuditLogs)
+    public class SecurityAuditLog
+    {
+        public int LogId { get; set; }
+
+        public int? ActorUserId { get; set; }
+        public User? ActorUser { get; set; }
+
+        public int? TargetUserId { get; set; }
+        public User? TargetUser { get; set; }
+
+        public string Action { get; set; } = string.Empty;
+        public string? Details { get; set; }
+        public DateTime CreatedAt { get; set; }
     }
 
     // Подразделение (таблица Departments)
