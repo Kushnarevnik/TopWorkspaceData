@@ -161,9 +161,12 @@ namespace TopWorkspace.Data
             {
                 throw new ServiceException("Неверный логин или пароль.");
             }
-            if (user.Status == AccountStatus.Blocked)
+            if (user.Status != AccountStatus.Active)
             {
-                throw new ServiceException("Учётная запись заблокирована.");
+                string statusMessage = user.Status == AccountStatus.Blocked
+                    ? "Учётная запись заблокирована."
+                    : "Учётная запись не активна.";
+                throw new ServiceException(statusMessage);
             }
 
             return user;

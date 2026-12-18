@@ -266,9 +266,8 @@ namespace TopWorkspace.Data
 
         private static async Task LoginAsync(UserSession session)
         {
-            string login = ReadString("Логин: ");
-            string password = ReadString("Пароль: ");
-            User user = await session.LoginAsync(login, password);
+            LoginForm form = LoginForm.CreateEmpty();
+            User user = await form.OpenAsync(session);
             ColorConsole.WriteLine(ConsoleColor.Green, $"Вход выполнен: {user.FullName} (ID {user.UserId})");
         }
 
