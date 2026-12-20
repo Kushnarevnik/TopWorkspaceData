@@ -14,23 +14,41 @@ namespace TopWorkspace.Data
             return new LoginForm();
         }
 
-        public async Task<User> OpenAsync(UserSession session)
+        public async Task<User?> OpenAsync(UserSession session)
         {
             ArgumentNullException.ThrowIfNull(session);
 
             Console.WriteLine();
             ColorConsole.Write(ConsoleColor.Cyan, "Форма входа:");
             Console.Write("Логин: ");
-            Login = Console.ReadLine() ?? string.Empty;
+            Login = (Console.ReadLine() ?? string.Empty).Trim();
+            if (Login.Length == 0)
+            {
+                ColorConsole.WriteLine(ConsoleColor.Red, "Введите логин.");
+                return null;
+            }
+
             string password = ReadPassword();
+            if (password.Length == 0)
+            {
+                ColorConsole.WriteLine(ConsoleColor.Red, "Введите пароль.");
+                return null;
+            }
 
             try
             {
                 return await session.LoginAsync(Login, password);
             }
+            catch (ServiceException ex)
+            {
+                // Показываем отдельное сообщение формы и остаёмся в меню гостя.
+                // Сервис различает неверные данные, заблокированную запись и неизвестный статус.
+                ColorConsole.WriteLine(ConsoleColor.Red, $"Ошибка входа: {ex.Message}");
+                return null;
+            }
             finally
             {
-                // Не храним введённый пароль в форме дольше проверки.
+                // Форма не сохраняет пароль после проверки.
                 password = string.Empty;
             }
         }
