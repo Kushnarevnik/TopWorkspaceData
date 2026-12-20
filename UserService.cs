@@ -41,6 +41,14 @@ namespace TopWorkspace.Data
             this.context = context;
         }
 
+        // Телефон: допустимые символы, не длиннее 20 знаков и хотя бы одна цифра
+        private static bool IsValidPhone(string phone)
+        {
+            return phone.Length <= 20
+                && PhoneRegex.IsMatch(phone)
+                && phone.Any(char.IsDigit);
+        }
+
         // Служебная регистрация при первом запуске (тестовые пользователи с разными ролями)
         internal Task<User> RegisterBySystemAsync(RegisterUserRequest request)
         {
@@ -89,11 +97,16 @@ namespace TopWorkspace.Data
             {
                 throw new ServiceException("Некорректный email.");
             }
-            if (phone != null && !PhoneRegex.IsMatch(phone))
+            if (phone != null && !IsValidPhone(phone))
             {
                 throw new ServiceException("Некорректный номер телефона.");
             }
-            if (roleNames == null || roleNames.Length == 0)
+            string[] uniqueRoles = (roleNames ?? Array.Empty<string>())
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Select(name => name.Trim())
+                .Distinct()
+                .ToArray();
+            if (uniqueRoles.Length == 0)
             {
                 throw new ServiceException("У пользователя должна быть хотя бы одна роль.");
             }
@@ -134,7 +147,7 @@ namespace TopWorkspace.Data
             };
 
             // Назначаем роли по их названиям
-            foreach (string roleName in roleNames.Distinct())
+            foreach (string roleName in uniqueRoles)
             {
                 Role role = await context.Roles.FirstOrDefaultAsync(x => x.Name == roleName)
                     ?? throw new ServiceException($"Роль «{roleName}» не найдена.");
@@ -253,8 +266,17 @@ namespace TopWorkspace.Data
             await context.SaveChangesAsync();
         }
 
-        public async Task UpdateProfileAsync(int userId, string fullName, string email, string? phone, int? departmentId, int? positionId)
+        // Редактирование своего профиля: пользователь выступает от собственного имени
+        public Task UpdateProfileAsync(int userId, string fullName, string email, string? phone, int? departmentId, int? positionId)
         {
+            return UpdateProfileAsync(userId, userId, fullName, email, phone, departmentId, positionId);
+        }
+
+        // Редактирование профиля с проверкой прав: свой профиль или любой для администратора
+        public async Task UpdateProfileAsync(int actorId, int userId, string fullName, string email, string? phone, int? departmentId, int? positionId)
+        {
+            await EnsureCanEditProfileAsync(actorId, userId);
+
             User user = await context.Users.FindAsync(userId)
                 ?? throw new ServiceException("Пользователь не найден.");
 
@@ -275,7 +297,7 @@ namespace TopWorkspace.Data
             {
                 throw new ServiceException($"Email «{email}» уже используется.");
             }
-            if (phone != null && !PhoneRegex.IsMatch(phone))
+            if (phone != null && !IsValidPhone(phone))
             {
                 throw new ServiceException("Некорректный номер телефона.");
             }
@@ -296,8 +318,15 @@ namespace TopWorkspace.Data
             await context.SaveChangesAsync();
         }
 
-        public async Task SetPhotoAsync(int userId, byte[] data, string contentType)
+        public Task SetPhotoAsync(int userId, byte[] data, string contentType)
         {
+            return SetPhotoAsync(userId, userId, data, contentType);
+        }
+
+        public async Task SetPhotoAsync(int actorId, int userId, byte[] data, string contentType)
+        {
+            await EnsureCanEditProfileAsync(actorId, userId);
+
             // Проверяем размер, формат и существование пользователя
             if (data == null || data.Length == 0)
             {
@@ -307,7 +336,8 @@ namespace TopWorkspace.Data
             {
                 throw new ServiceException("Фото больше 2 МБ.");
             }
-            if (string.IsNullOrWhiteSpace(contentType) || !AllowedPhotoTypes.Contains(contentType))
+            contentType = (contentType ?? string.Empty).Trim().ToLowerInvariant();
+            if (!AllowedPhotoTypes.Contains(contentType))
             {
                 throw new ServiceException("Допустимые форматы фото: JPEG и PNG.");
             }
@@ -395,6 +425,35 @@ namespace TopWorkspace.Data
                 TeamRole = teamRole
             });
             await context.SaveChangesAsync();
+        }
+
+        // Проверка прав на редактирование профиля и фото
+        private async Task EnsureCanEditProfileAsync(int actorId, int userId)
+        {
+            User? actor = await context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserId == actorId);
+            if (actor == null)
+            {
+                if (actorId == userId)
+                {
+                    throw new ServiceException("Пользователь не найден.");
+                }
+                throw new ServiceException("Недостаточно прав для редактирования профиля.");
+            }
+            if (actor.Status != AccountStatus.Active)
+            {
+                throw new ServiceException("Недостаточно прав для редактирования профиля.");
+            }
+
+            if (actorId != userId)
+            {
+                bool isAdmin = await context.Users.AnyAsync(u =>
+                    u.UserId == actorId &&
+                    u.UserRoles.Any(ur => ur.Role != null && ur.Role.Name == "Администратор"));
+                if (!isAdmin)
+                {
+                    throw new ServiceException("Недостаточно прав. Редактировать можно только свой профиль.");
+                }
+            }
         }
 
         // Проверка прав: пользователь должен быть активен и иметь одну из указанных ролей
