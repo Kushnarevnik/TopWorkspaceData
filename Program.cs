@@ -1,4 +1,6 @@
 using System.Text;
+using System.Threading;
+using System.Windows.Forms;
 using Microsoft.EntityFrameworkCore;
 
 namespace TopWorkspace.Data
@@ -109,7 +111,7 @@ namespace TopWorkspace.Data
                 Console.WriteLine("9. Добавить в команду (администратор, руководитель)");
                 Console.WriteLine("10. Заблокировать пользователя (администратор)");
                 Console.WriteLine("11. Разблокировать пользователя (администратор)");
-                Console.WriteLine("0. Выйти из системы");
+                Console.WriteLine("0. Выйти из системы (завершить сеанс)");
 
                 string choice = ReadString("Выберите пункт: ").Trim();
 
@@ -119,10 +121,10 @@ namespace TopWorkspace.Data
                     switch (choice)
                     {
                         case "1":
-                            await ShowProfileAsync(service, session);
+                            await ShowProfileFormAsync(context, service, session, false);
                             break;
                         case "2":
-                            await UpdateProfileAsync(context, service, session);
+                            await ShowProfileFormAsync(context, service, session, true);
                             break;
                         case "3":
                             await ChangePasswordAsync(service, session);
@@ -152,8 +154,7 @@ namespace TopWorkspace.Data
                             await UnblockAsync(context, service, session);
                             break;
                         case "0":
-                            session.Logout();
-                            ColorConsole.WriteLine(ConsoleColor.Green, "Вы вышли из системы.");
+                            Logout(session);
                             break;
                         default:
                             ColorConsole.WriteLine(ConsoleColor.Yellow, "Неверный пункт меню.");
@@ -237,6 +238,7 @@ namespace TopWorkspace.Data
 
             // Проверяем обновление профиля и сохранение фото в базу
             await service.UpdateProfileAsync(
+                session.UserId!.Value,
                 petrova.UserId,
                 petrova.FullName,
                 petrova.Email,
@@ -244,7 +246,7 @@ namespace TopWorkspace.Data
                 petrova.DepartmentId,
                 petrova.PositionId);
             byte[] photo = { 0x89, 0x50, 0x4E, 0x47 };
-            await service.SetPhotoAsync(petrova.UserId, photo, "image/png");
+            await service.SetPhotoAsync(session.UserId!.Value, petrova.UserId, photo, "image/png");
             UserPhoto? savedPhoto = await service.GetPhotoAsync(petrova.UserId);
             ColorConsole.WriteLine(ConsoleColor.Green, $"Фото petrova сохранено: {savedPhoto?.Data.Length ?? 0} байт ({savedPhoto?.ContentType}).");
 
@@ -267,8 +269,21 @@ namespace TopWorkspace.Data
         private static async Task LoginAsync(UserSession session)
         {
             LoginForm form = LoginForm.CreateEmpty();
-            User user = await form.OpenAsync(session);
-            ColorConsole.WriteLine(ConsoleColor.Green, $"Вход выполнен: {user.FullName} (ID {user.UserId})");
+            User? user = await form.OpenAsync(session);
+            if (user != null)
+            {
+                ColorConsole.WriteLine(ConsoleColor.Green, $"Вход выполнен: {user.FullName} (ID {user.UserId})");
+            }
+        }
+
+        // Пункт 0 в меню пользователя завершает сеанс и возвращает к экрану входа.
+        private static void Logout(UserSession session)
+        {
+            string fullName = session.CurrentUser?.FullName ?? "пользователь";
+            session.Logout();
+            Console.WriteLine();
+            ColorConsole.WriteLine(ConsoleColor.Green, $"Сеанс пользователя «{fullName}» завершён.");
+            ColorConsole.WriteLine(ConsoleColor.Cyan, "Возврат к экрану входа.");
         }
 
         // Регистрация: без входа создаётся только «Сотрудник», администратор может выбрать роли
@@ -315,26 +330,38 @@ namespace TopWorkspace.Data
             ColorConsole.WriteLine(ConsoleColor.Green, $"Пользователь «{user.Login}» зарегистрирован (ID {user.UserId}).");
         }
 
-        // Профиль текущего пользователя: выводим форму с данными из базы
-        private static async Task ShowProfileAsync(UserService service, UserSession session)
+        // Открывает форму профиля WinForms в отдельном STA-потоке (просмотр или редактирование)
+        private static async Task ShowProfileFormAsync(AppDbContext context, UserService service, UserSession session, bool editMode)
         {
-            ProfileForm form = ProfileForm.CreateEmpty();
-            await form.ShowAsync(service, session.UserId!.Value);
-        }
-
-        // Редактирование своего профиля через форму: Enter оставляет значение, «-» очищает поле
-        private static async Task UpdateProfileAsync(AppDbContext context, UserService service, UserSession session)
-        {
-            ProfileForm form = ProfileForm.CreateEmpty();
-            await form.OpenAsync(context, service, session);
+            TaskCompletionSource<bool> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            Thread thread = new(() =>
+            {
+                try
+                {
+                    using ProfileForm form = new(context, service, session, editMode);
+                    Application.Run(form);
+                }
+                catch (Exception ex)
+                {
+                    ColorConsole.WriteLine(ConsoleColor.Red, $"Ошибка формы профиля: {ex.Message}");
+                }
+                finally
+                {
+                    completion.TrySetResult(true);
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.IsBackground = true;
+            thread.Start();
+            await completion.Task;
         }
 
         // Смена собственного пароля с проверкой текущего пароля
         private static async Task ChangePasswordAsync(UserService service, UserSession session)
         {
-            string currentPassword = ReadString("Текущий пароль: ");
-            string newPassword = ReadString("Новый пароль: ");
-            string confirmPassword = ReadString("Повторите новый пароль: ");
+            string currentPassword = LoginForm.ReadPassword("Текущий пароль: ");
+            string newPassword = LoginForm.ReadPassword("Новый пароль: ");
+            string confirmPassword = LoginForm.ReadPassword("Повторите новый пароль: ");
 
             if (newPassword != confirmPassword)
             {
@@ -374,7 +401,7 @@ namespace TopWorkspace.Data
             }
 
             byte[] data = await File.ReadAllBytesAsync(path);
-            await service.SetPhotoAsync(userId, data, contentType);
+            await service.SetPhotoAsync(userId, userId, data, contentType);
             ColorConsole.WriteLine(ConsoleColor.Green, $"Фото загружено: {data.Length} байт.");
         }
 
@@ -466,11 +493,16 @@ namespace TopWorkspace.Data
             }
         }
 
-        // Чтение строки из консоли; при завершении ввода возвращаем пустую строку
+        // Чтение строки из консоли; при завершении ввода сообщаем об ошибке
         private static string ReadString(string prompt)
         {
             Console.Write(prompt);
-            return Console.ReadLine() ?? string.Empty;
+            string? value = Console.ReadLine();
+            if (value == null)
+            {
+                throw new ServiceException("Ввод завершён.");
+            }
+            return value;
         }
 
         // Чтение обязательного целого числа с повторным запросом при ошибке
