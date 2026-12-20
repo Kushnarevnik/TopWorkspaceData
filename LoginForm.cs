@@ -21,8 +21,13 @@ namespace TopWorkspace.Data
             Console.WriteLine();
             ColorConsole.Write(ConsoleColor.Cyan, "Форма входа:");
             Console.Write("Логин: ");
-            Login = Console.ReadLine() ?? string.Empty;
-            string password = ReadPassword();
+            string? login = Console.ReadLine();
+            if (login == null)
+            {
+                throw new ServiceException("Ввод завершён.");
+            }
+            Login = login;
+            string password = ReadPassword("Пароль: ");
 
             try
             {
@@ -35,14 +40,20 @@ namespace TopWorkspace.Data
             }
         }
 
-        private static string ReadPassword()
+        // Чтение секретной строки: при ручном вводе символы не отображаются
+        public static string ReadPassword(string prompt)
         {
-            Console.Write("Пароль: ");
+            Console.Write(prompt);
 
             // Перенаправленный ввод нужен для автоматического запуска из скриптов.
             if (Console.IsInputRedirected)
             {
-                return Console.ReadLine() ?? string.Empty;
+                string? line = Console.ReadLine();
+                if (line == null)
+                {
+                    throw new ServiceException("Ввод завершён.");
+                }
+                return line;
             }
 
             System.Text.StringBuilder value = new();
