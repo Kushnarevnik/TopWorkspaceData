@@ -111,7 +111,7 @@ namespace TopWorkspace.Data
                 Console.WriteLine("9. Добавить в команду (администратор, руководитель)");
                 Console.WriteLine("10. Заблокировать пользователя (администратор)");
                 Console.WriteLine("11. Разблокировать пользователя (администратор)");
-                Console.WriteLine("0. Выйти из системы");
+                Console.WriteLine("0. Выйти из системы (завершить сеанс)");
 
                 string choice = ReadString("Выберите пункт: ").Trim();
 
@@ -154,8 +154,7 @@ namespace TopWorkspace.Data
                             await UnblockAsync(context, service, session);
                             break;
                         case "0":
-                            session.Logout();
-                            ColorConsole.WriteLine(ConsoleColor.Green, "Вы вышли из системы.");
+                            Logout(session);
                             break;
                         default:
                             ColorConsole.WriteLine(ConsoleColor.Yellow, "Неверный пункт меню.");
@@ -270,8 +269,21 @@ namespace TopWorkspace.Data
         private static async Task LoginAsync(UserSession session)
         {
             LoginForm form = LoginForm.CreateEmpty();
-            User user = await form.OpenAsync(session);
-            ColorConsole.WriteLine(ConsoleColor.Green, $"Вход выполнен: {user.FullName} (ID {user.UserId})");
+            User? user = await form.OpenAsync(session);
+            if (user != null)
+            {
+                ColorConsole.WriteLine(ConsoleColor.Green, $"Вход выполнен: {user.FullName} (ID {user.UserId})");
+            }
+        }
+
+        // Пункт 0 в меню пользователя завершает сеанс и возвращает к экрану входа.
+        private static void Logout(UserSession session)
+        {
+            string fullName = session.CurrentUser?.FullName ?? "пользователь";
+            session.Logout();
+            Console.WriteLine();
+            ColorConsole.WriteLine(ConsoleColor.Green, $"Сеанс пользователя «{fullName}» завершён.");
+            ColorConsole.WriteLine(ConsoleColor.Cyan, "Возврат к экрану входа.");
         }
 
         // Регистрация: без входа создаётся только «Сотрудник», администратор может выбрать роли
