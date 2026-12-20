@@ -21,8 +21,8 @@ namespace TopWorkspace.Data
             Console.WriteLine();
             ColorConsole.Write(ConsoleColor.Cyan, "Форма входа:");
             Console.Write("Логин: ");
-            Login = Console.ReadLine() ?? string.Empty;
-            string password = ReadPassword();
+            Login = (Console.ReadLine() ?? string.Empty).Trim();
+            string password = PasswordPrompt.Read("Пароль: ");
 
             try
             {
@@ -35,40 +35,5 @@ namespace TopWorkspace.Data
             }
         }
 
-        private static string ReadPassword()
-        {
-            Console.Write("Пароль: ");
-
-            // Перенаправленный ввод нужен для автоматического запуска из скриптов.
-            if (Console.IsInputRedirected)
-            {
-                return Console.ReadLine() ?? string.Empty;
-            }
-
-            System.Text.StringBuilder value = new();
-            while (true)
-            {
-                ConsoleKeyInfo key = Console.ReadKey(intercept: true);
-                if (key.Key == ConsoleKey.Enter)
-                {
-                    Console.WriteLine();
-                    return value.ToString();
-                }
-
-                if (key.Key == ConsoleKey.Backspace)
-                {
-                    if (value.Length > 0)
-                    {
-                        value.Length--;
-                    }
-                    continue;
-                }
-
-                if (!char.IsControl(key.KeyChar))
-                {
-                    value.Append(key.KeyChar);
-                }
-            }
-        }
     }
 }

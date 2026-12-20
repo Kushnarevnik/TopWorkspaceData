@@ -292,10 +292,17 @@ namespace TopWorkspace.Data
             Console.WriteLine($"Подразделения: {string.Join(", ", departments.Select(d => $"{d.DepartmentId} — {d.Name}"))}");
             Console.WriteLine($"Должности: {string.Join(", ", positions.Select(p => $"{p.PositionId} — {p.Name}"))}");
 
+            string password = PasswordPrompt.Read("Пароль (не менее 6 символов): ");
+            string confirmation = PasswordPrompt.Read("Повторите пароль: ");
+            if (!string.Equals(password, confirmation, StringComparison.Ordinal))
+            {
+                throw new ServiceException("Пароль и подтверждение не совпадают.");
+            }
+
             RegisterUserRequest request = new RegisterUserRequest
             {
                 Login = ReadString("Логин: "),
-                Password = ReadString("Пароль: "),
+                Password = password,
                 FullName = ReadString("ФИО: "),
                 Email = ReadString("Email: "),
                 Phone = ReadString("Телефон (можно пусто): "),
@@ -311,8 +318,20 @@ namespace TopWorkspace.Data
             }
 
             int? actorId = session?.UserId;
-            User user = await service.RegisterAsync(actorId, request);
-            ColorConsole.WriteLine(ConsoleColor.Green, $"Пользователь «{user.Login}» зарегистрирован (ID {user.UserId}).");
+            try
+            {
+                User user = await service.RegisterAsync(actorId, request);
+                string roleList = string.Join(", ", user.UserRoles.Select(ur => ur.Role?.Name ?? string.Empty));
+                ColorConsole.WriteLine(ConsoleColor.Green,
+                    $"Учётная запись «{user.Login}» создана и активирована (ID {user.UserId}, роль: {roleList}).");
+            }
+            finally
+            {
+                // Не удерживаем открытый пароль в объекте запроса после вычисления хеша.
+                request.Password = string.Empty;
+                password = string.Empty;
+                confirmation = string.Empty;
+            }
         }
 
         // Профиль текущего пользователя: выводим форму с данными из базы
